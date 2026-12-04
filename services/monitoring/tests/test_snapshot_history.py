@@ -15,13 +15,6 @@ def jpeg(tag: int) -> bytes:
     return b"\xff\xd8\xff\xe0" + bytes([tag]) * 50 + os.urandom(20)
 
 
-@pytest.fixture(autouse=True)
-def snap_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNAPSHOT_DIR", str(tmp_path / "snaps"))
-    monkeypatch.setenv("SNAPSHOT_RETENTION_HOURS", "24")
-    return tmp_path / "snaps"
-
-
 @pytest.fixture()
 def camera(client, operator, room):
     r = client.post("/devices", json={"name": "cam", "type": "CAMERA", "roomId": room, "cameraSlot": 1}, headers=operator)

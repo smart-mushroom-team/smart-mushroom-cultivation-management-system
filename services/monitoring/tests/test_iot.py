@@ -13,12 +13,6 @@ JPEG2 = b"\xff\xd8\xff\xe1" + os.urandom(300)
 PNG = b"\x89PNG\r\n\x1a\n" + os.urandom(100)
 
 
-@pytest.fixture(autouse=True)
-def snap_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNAPSHOT_DIR", str(tmp_path / "snaps"))
-    return tmp_path / "snaps"
-
-
 def stored(snap_dir):
     """Danh sách file ảnh đã lưu (mọi phòng)."""
     return sorted(snap_dir.rglob("*.jpg")) if snap_dir.exists() else []
