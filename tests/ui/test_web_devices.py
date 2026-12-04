@@ -1,5 +1,6 @@
 """Test GIAO DIỆN thiết bị (Bước 5d) bằng trình duyệt thật trên stack thật. Cách chạy giống test_web_monitoring.py
 (cần E2E_BASE_URL = Gateway để kiểm khóa thiết bị thật sự dùng được / hết hiệu lực). Dữ liệu có tiền tố 'E2E UI'; không xóa sau khi chạy."""
+
 import os
 import pathlib
 import re
@@ -38,12 +39,14 @@ def send(key):
 def data():
     try:
         assert requests.get(f"{WEB}/", timeout=5).status_code == 200
-    except Exception:                                            # noqa: BLE001
+    except Exception:  # noqa: BLE001
         pytest.skip(f"Web chưa chạy ở {WEB} (chạy `make web-dev`).")
     for k in ("SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD"):
         if not os.getenv(k):
             pytest.skip(f"thiếu biến môi trường {k}")
-    admin = api("post", "/api/identity/auth/login", expect_status=200, json={"email": os.environ["SEED_ADMIN_EMAIL"], "password": os.environ["SEED_ADMIN_PASSWORD"]}).json()["accessToken"]
+    admin = api(
+        "post", "/api/identity/auth/login", expect_status=200, json={"email": os.environ["SEED_ADMIN_EMAIL"], "password": os.environ["SEED_ADMIN_PASSWORD"]}
+    ).json()["accessToken"]
     S["room_name"] = f"E2E UI thiết bị {RUN}"
     api("post", "/api/core/rooms", admin, 201, json={"name": S["room_name"]})
     S["op_email"] = f"e2e-dev-{RUN}-op@example.com"
@@ -103,19 +106,19 @@ def test_create_shows_key_once_and_the_key_works(page):
     page.get_by_role("button", name="Sao chép khóa").click()
     expect(page.get_by_text("Đã sao chép.")).to_be_visible()
     assert page.evaluate("navigator.clipboard.readText()") == key
-    assert send(key) == 202                                           # khóa vừa hiện dùng được thật
+    assert send(key) == 202  # khóa vừa hiện dùng được thật
     S["key"] = key
 
     page.get_by_role("button", name="Đã lưu khóa, ẩn đi").click()
     expect(page.get_by_test_id("api-key")).to_have_count(0)
     page.reload()
     expect(card(page)).to_be_visible()
-    assert key not in page.content()                                  # tải lại thì không còn thấy khóa ở đâu
+    assert key not in page.content()  # tải lại thì không còn thấy khóa ở đâu
     assert key not in page.evaluate("JSON.stringify({...localStorage})")
 
 
 def test_status_turns_online_after_data_and_duplicate_type_is_refused(page):
-    expect(card(page)).to_contain_text("Trực tuyến")                  # số đo ở test trước vừa tới
+    expect(card(page)).to_contain_text("Trực tuyến")  # số đo ở test trước vừa tới
     page.get_by_role("button", name="Thêm thiết bị").click()
     page.get_by_label("Tên thiết bị").fill("Trùng loại")
     page.get_by_label("Phòng").select_option(label=S["room_name"])
@@ -126,7 +129,7 @@ def test_status_turns_online_after_data_and_duplicate_type_is_refused(page):
 def test_disable_blocks_the_device_and_enable_restores_it(page):
     card(page).get_by_role("button", name="Tắt thiết bị").click()
     expect(card(page)).to_contain_text("Đã tắt")
-    assert send(S["key"]) == 401                                      # thiết bị bị tắt thì Gateway từ chối
+    assert send(S["key"]) == 401  # thiết bị bị tắt thì Gateway từ chối
     card(page).get_by_role("button", name="Bật lại").click()
     expect(card(page).get_by_role("button", name="Tắt thiết bị")).to_be_visible()
     assert send(S["key"]) == 202

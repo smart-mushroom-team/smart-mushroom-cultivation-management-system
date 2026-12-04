@@ -17,7 +17,9 @@ def sensor(client, operator, room):
 
 @pytest.fixture()
 def camera(client, operator, room):
-    return client.post("/devices", json={"name": "Camera A", "type": "CAMERA", "roomId": room}, headers=operator).json()
+    response = client.post("/devices", json={"name": "Camera A", "type": "CAMERA", "roomId": room, "cameraSlot": 1}, headers=operator)
+    assert response.status_code == 201, response.text
+    return response.json()
 
 
 def tele(client, dev, **body):

@@ -24,7 +24,7 @@ export function Demo() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold">Chế độ demo</h1>
-        <p className="mt-1 text-mute">Giả lập ngày để thử hết hạn đơn thuê mà không phải chờ. Chỉ dùng khi trình bày hoặc kiểm thử.</p>
+        <p className="mt-1 text-mute">Sau khi đặt ngày giả lập, bấm Chạy job để cập nhật trạng thái đơn và gửi thông báo. Job xử lý mọi đơn đã qua hạn theo ngày đang hiển thị.</p>
       </div>
 
       {!s.enabled ? (

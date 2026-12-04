@@ -8,8 +8,6 @@ Quy tắc:
 import datetime as dt
 import hashlib
 import logging
-
-from .. import snapshots
 import secrets
 import uuid
 
@@ -22,7 +20,7 @@ from common.db import engine
 from common.errors import AppError
 from common.security import require_roles
 
-from .. import core_client
+from .. import core_client, snapshots
 
 log = logging.getLogger(__name__)
 

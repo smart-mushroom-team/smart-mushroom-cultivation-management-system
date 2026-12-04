@@ -84,15 +84,11 @@ def router(client, rooms, operator):
     return Router(client, rooms, operator)
 
 
-@pytest.fixture(autouse=True)
-def snap_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNAPSHOT_DIR", str(tmp_path / "snaps"))
-    return tmp_path / "snaps"
-
-
 def make_key(client, operator, room, type_="SENSOR_NODE", simulated=False, interval=30):
-    r = client.post("/devices", json={"name": f"d-{type_[:3]}", "type": type_, "roomId": room, "isSimulated": simulated,
-                                      "intervalSec": interval}, headers=operator)
+    body = {"name": f"d-{type_[:3]}", "type": type_, "roomId": room, "isSimulated": simulated, "intervalSec": interval}
+    if type_ == "CAMERA":
+        body["cameraSlot"] = 1
+    r = client.post("/devices", json=body, headers=operator)
     assert r.status_code == 201, r.text
     return r.json()["apiKey"]
 

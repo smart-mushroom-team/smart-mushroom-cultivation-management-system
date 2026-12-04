@@ -14,10 +14,18 @@ def demo_enabled() -> bool:
     return os.getenv("DEMO_MODE", "false").lower() == "true"
 
 
-def today() -> dt.date:
+def demo_date() -> dt.date | None:
     if demo_enabled():
         with engine().connect() as c:
             v = c.execute(text("SELECT value FROM system_settings WHERE key='demo_date'")).scalar()
         if v:
             return dt.date.fromisoformat(v)
+    return None
+
+
+def real_today() -> dt.date:
     return dt.datetime.now(TZ).date()
+
+
+def today() -> dt.date:
+    return demo_date() or real_today()

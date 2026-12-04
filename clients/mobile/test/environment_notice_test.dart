@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Run from clients/mobile (package imports can also be used if package name differs).
-import '../lib/trays/condition.dart';
-import '../lib/trays/tray_models.dart';
+import 'package:mushroom_mobile/trays/condition.dart';
+import 'package:mushroom_mobile/trays/tray_models.dart';
 
 void main() {
   const range = VarietyRange(

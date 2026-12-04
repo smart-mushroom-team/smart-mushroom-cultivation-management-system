@@ -1,5 +1,6 @@
 
-from locust import HttpUser, task, between
+from locust import HttpUser, between, task
+
 
 ## locust -f tests/performance/locustfile.py --host http://localhost:8000
 class MushroomUser(HttpUser):

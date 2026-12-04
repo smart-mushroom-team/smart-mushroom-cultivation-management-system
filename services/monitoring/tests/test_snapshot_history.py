@@ -15,15 +15,9 @@ def jpeg(tag: int) -> bytes:
     return b"\xff\xd8\xff\xe0" + bytes([tag]) * 50 + os.urandom(20)
 
 
-@pytest.fixture(autouse=True)
-def snap_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("SNAPSHOT_DIR", str(tmp_path / "snaps"))
-    return tmp_path / "snaps"
-
-
 @pytest.fixture()
 def camera(client, operator, room):
-    r = client.post("/devices", json={"name": "cam", "type": "CAMERA", "roomId": room}, headers=operator)
+    r = client.post("/devices", json={"name": "cam", "type": "CAMERA", "roomId": room, "cameraSlot": 1}, headers=operator)
     return r.json()["apiKey"]
 
 
@@ -87,12 +81,12 @@ def test_history_listing_and_pagination(client, camera, room, operator):
     for i in range(5):
         upload(client, camera, jpeg(i), NOW - dt.timedelta(minutes=10 - i))
     r = client.get(f"/rooms/{room}/camera/snapshots?limit=2", headers=operator).json()
-    assert len(r["items"]) == 2 and r["retentionHours"] == 24 and r["nextBefore"] == r["items"][-1]["capturedAt"]
+    assert len(r["items"]) == 2 and r["retentionHours"] == 24 and r["totalPages"] == 3
     assert r["items"][0]["capturedAt"] > r["items"][1]["capturedAt"] and r["items"][0]["sizeBytes"] > 0
-    page2 = client.get(f"/rooms/{room}/camera/snapshots", params={"limit": 2, "before": r["nextBefore"]}, headers=operator).json()
-    assert len(page2["items"]) == 2 and page2["items"][0]["capturedAt"] < r["nextBefore"]
-    last = client.get(f"/rooms/{room}/camera/snapshots", params={"limit": 2, "before": page2["nextBefore"]}, headers=operator).json()
-    assert len(last["items"]) == 1 and last["nextBefore"] is None
+    page2 = client.get(f"/rooms/{room}/camera/snapshots", params={"limit": 2, "page": 2}, headers=operator).json()
+    assert len(page2["items"]) == 2 and page2["items"][0]["capturedAt"] < r["items"][-1]["capturedAt"]
+    last = client.get(f"/rooms/{room}/camera/snapshots", params={"limit": 2, "page": 3}, headers=operator).json()
+    assert len(last["items"]) == 1 and last["page"] == 3
     assert client.get(f"/rooms/{room}/camera/snapshots?limit=0", headers=operator).status_code == 422
     assert client.get(f"/rooms/{room}/camera/snapshots?limit=999", headers=operator).status_code == 422
 
@@ -131,40 +125,43 @@ def test_path_in_db_cannot_escape_snapshot_dir(client, camera, room, operator, d
 
 
 # ---------------------------------------------------------------- quyền xem lịch sử (BR-08)
-def test_customer_sees_only_photos_since_rental_start(client, camera, room, core):
-    uid = str(uuid.uuid4())
+def test_customer_history_requires_matching_cycle_slot_and_time(client, camera, room, operator, monkeypatch):
+    from app import core_client
+
+    uid, cycle_id = str(uuid.uuid4()), str(uuid.uuid4())
     h = make_token("CUSTOMER", uid)
-    core.access.add((room, uid))
-    start = (NOW + dt.timedelta(hours=7)).date()                              # đơn bắt đầu hôm nay (giờ UTC+7)
-    core.since[(room, uid)] = start.isoformat()
-    day_start = dt.datetime.combine(start, dt.time.min, tzinfo=dt.timezone(dt.timedelta(hours=7)))
-    before_id = upload(client, camera, jpeg(1), day_start - dt.timedelta(hours=1)).json()["id"]     # thời người thuê trước
-    after_id = upload(client, camera, jpeg(2), day_start + dt.timedelta(minutes=1)).json()["id"]
-    items = client.get(f"/rooms/{room}/camera/snapshots", headers=h).json()["items"]
-    assert [i["id"] for i in items] == [after_id]
-    assert client.get(f"/rooms/{room}/camera/snapshots/{after_id}", headers=h).status_code == 200
-    assert client.get(f"/rooms/{room}/camera/snapshots/{before_id}", headers=h).status_code == 404   # không lộ sự tồn tại
-    assert client.get(f"/rooms/{room}/camera/latest", headers=h).content[4] == 2
+    monkeypatch.setenv("SNAPSHOT_RETENTION_HOURS", "1")
+    cutoff = NOW - dt.timedelta(minutes=30)
+    access = {"allowed": True, "cameraSlot": 1, "since": cutoff.isoformat()}
 
+    def check_access(room_id, cycle, customer_id):
+        return access if (room_id, cycle, customer_id) == (room, cycle_id, uid) else {"allowed": False}
 
-def test_customer_latest_ignores_photos_older_than_rental(client, camera, room, core):
-    uid = str(uuid.uuid4())
-    core.access.add((room, uid))
-    start = (NOW + dt.timedelta(hours=7)).date()
-    core.since[(room, uid)] = start.isoformat()
-    day_start = dt.datetime.combine(start, dt.time.min, tzinfo=dt.timezone(dt.timedelta(hours=7)))
-    upload(client, camera, jpeg(1), day_start - dt.timedelta(hours=2))
-    r = client.get(f"/rooms/{room}/camera/latest", headers=make_token("CUSTOMER", uid))
-    assert r.status_code == 404 and r.json()["error"]["code"] == "NO_SNAPSHOT"
+    monkeypatch.setattr(core_client, "cycle_camera_access", check_access)
+    other_camera = client.post("/devices", json={"name": "cam2", "type": "CAMERA",
+                               "roomId": room, "cameraSlot": 2}, headers=operator).json()["apiKey"]
+    before = upload(client, camera, jpeg(1), NOW - dt.timedelta(minutes=45)).json()["id"]
+    expired = upload(client, camera, jpeg(2), NOW - dt.timedelta(minutes=90)).json()["id"]
+    older = upload(client, camera, jpeg(3), NOW - dt.timedelta(minutes=15)).json()["id"]
+    latest = upload(client, camera, jpeg(4), NOW - dt.timedelta(minutes=5)).json()["id"]
+    other = upload(client, other_camera, jpeg(5)).json()["id"]
 
+    base = f"/rooms/{room}/camera/cycles/{cycle_id}"
+    first = client.get(f"{base}/snapshots?limit=1", headers=h).json()
+    assert first["totalPages"] == 2 and first["retentionHours"] == 1
+    assert [item["id"] for item in first["items"]] == [latest]
+    assert client.get(f"{base}/snapshots?limit=1&page=2", headers=h).json()["items"][0]["id"] == older
+    assert client.get(f"{base}/latest", headers=h).content[4] == 4
+    assert client.get(f"{base}/snapshots/{older}", headers=h).content[4] == 3
+    for sid in (before, expired, other):
+        assert client.get(f"{base}/snapshots/{sid}", headers=h).status_code == 404
 
-def test_customer_without_rental_cannot_list_or_fetch(client, camera, room, core):
-    sid = upload(client, camera, jpeg(1)).json()["id"]
-    h = make_token("CUSTOMER")
-    assert client.get(f"/rooms/{room}/camera/snapshots", headers=h).status_code == 403
-    assert client.get(f"/rooms/{room}/camera/snapshots/{sid}", headers=h).status_code == 403
-    core.down = True
-    assert client.get(f"/rooms/{room}/camera/snapshots", headers=h).status_code == 503        # fail-closed
+    access["since"] = (NOW - dt.timedelta(hours=2)).isoformat()
+    assert client.get(f"{base}/snapshots/{expired}", headers=h).status_code == 404
+    assert client.get(f"/rooms/{room}/camera/snapshots/{other}", headers=h).status_code == 403
+    assert client.get(f"{base}/snapshots", headers=make_token("CUSTOMER")).status_code == 403
+    access["allowed"] = False
+    assert client.get(f"{base}/snapshots/{older}", headers=h).status_code == 403
 
 
 # ---------------------------------------------------------------- tự xóa ảnh cũ

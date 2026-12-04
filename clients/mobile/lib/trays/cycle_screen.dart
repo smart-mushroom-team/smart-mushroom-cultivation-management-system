@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../core/api_client.dart';
@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../variety/variety_models.dart';
 import '../variety/variety_sheet.dart';
 import '../widgets/notice.dart';
+import 'camera_history_screen.dart';
 import 'condition.dart';
 import 'mini_chart.dart';
 import 'room_reading.dart';
@@ -270,7 +271,21 @@ class _CycleScreenState extends State<CycleScreen> {
               ),
             ]),
             const SizedBox(height: 20),
-            _Section(title: 'Camera', children: _cameraBody()),
+            _Section(title: 'Ảnh khu vực khay', children: [
+              ..._cameraBody(),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => CameraHistoryScreen(
+                      repository: _repo,
+                      roomId: widget.roomId,
+                      cycleId: widget.cycleId,
+                    ),
+                  ),
+                ),
+                child: const Text('Xem lịch sử ảnh'),
+              ),
+            ]),
             if (c != null && c.logs.isNotEmpty) ...[
               const SizedBox(height: 20),
               _Section(title: 'Nhật ký tiến độ', children: [
@@ -356,7 +371,7 @@ class _CycleScreenState extends State<CycleScreen> {
         if (img.capturedAt != null)
           Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('Chụp lúc ${_when(img.capturedAt!)}',
+              child: Text('Chụp lúc ${formatVietnamTime(img.capturedAt!)}',
                   style: const TextStyle(color: AppColors.mute, fontSize: 13))),
       ];
     }
@@ -376,15 +391,6 @@ class _CycleScreenState extends State<CycleScreen> {
           style: const TextStyle(color: AppColors.mute))
     ];
   }
-}
-
-/// "2026-11-05T03:20:00+00:00" -> "10:20 05/11/2026" (giờ Việt Nam, UTC+7). Dùng cho nhãn thời điểm.
-String _when(String iso) {
-  final t = DateTime.tryParse(iso);
-  if (t == null) return iso;
-  final v = t.toUtc().add(const Duration(hours: 7));
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(v.hour)}:${two(v.minute)} ${two(v.day)}/${two(v.month)}/${v.year}';
 }
 
 class _Section extends StatelessWidget {
@@ -525,7 +531,7 @@ class _LogLine extends StatelessWidget {
                   ? stageText(log.toStage)
                   : '${stageText(log.fromStage!)} → ${stageText(log.toStage)}',
               style: const TextStyle(fontWeight: FontWeight.w600)),
-          Text(_when(log.createdAt),
+          Text(formatVietnamTime(log.createdAt),
               style: const TextStyle(color: AppColors.mute, fontSize: 13)),
           if (log.note != null && log.note!.isNotEmpty) Text(log.note!),
         ]),

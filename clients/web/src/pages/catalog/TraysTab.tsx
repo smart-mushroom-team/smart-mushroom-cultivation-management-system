@@ -13,7 +13,7 @@ const positionKey = (row: number, shelf: number, slot: number) => `${row}-${shel
 
 export function TraysTab() {
   const { session } = useAuth()
-  const canEdit = session?.role === 'ADMIN'
+  const canEdit = session?.role === 'ADMIN' || session?.role === 'OPERATOR'
   const qc = useQueryClient()
   const rooms = useQuery({ queryKey: ['rooms'], queryFn: listRooms })
   const trays = useQuery({ queryKey: ['trays'], queryFn: listTrays })
@@ -29,7 +29,7 @@ export function TraysTab() {
   const [adding, setAdding] = useState(false)
   const [batchError, setBatchError] = useState('')
   const [error, setError] = useState('')
-  const activeRooms = useMemo(() => (rooms.data ?? []).filter(r => (canEdit ? r.status === 'ACTIVE' : true) && r.name.toLowerCase().includes(search.toLowerCase())), [rooms.data, search])
+  const activeRooms = useMemo(() => (rooms.data ?? []).filter(r => (canEdit ? r.status === 'ACTIVE' : true) && r.name.toLowerCase().includes(search.toLowerCase())), [rooms.data, search, canEdit])
   useEffect(() => { if (!roomId && activeRooms.length) setRoomId(activeRooms[0].id) }, [activeRooms, roomId])
   const current = rooms.data?.find(r => r.id === roomId)
   const roomTrays = (trays.data ?? [])

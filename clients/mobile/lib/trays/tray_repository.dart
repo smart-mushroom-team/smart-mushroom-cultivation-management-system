@@ -23,6 +23,9 @@ class CameraImage {
   final String? capturedAt;
 }
 
+typedef CameraSnapshot = ({String id, String capturedAt});
+typedef CameraHistory = ({List<CameraSnapshot> items, int totalPages, num retentionHours});
+
 class TrayRepository {
   TrayRepository(this._api);
 
@@ -62,8 +65,29 @@ class TrayRepository {
 
   /// Ảnh camera theo đợt nuôi/khay, backend xác định slot và xác thực quyền thuê.
   Future<CameraImage> cameraForCycle(String roomId, String cycleId) async {
-    final r = await _api.getBytes('/api/monitoring/rooms/$roomId/camera/cycles/$cycleId/latest');
+    final r = await _api.getBytes('${_cycleCamera(roomId, cycleId)}/latest');
     return CameraImage(bytes: Uint8List.fromList(r.bytes), capturedAt: r.capturedAt);
+  }
+
+  String _cycleCamera(String roomId, String cycleId) =>
+      '/api/monitoring/rooms/$roomId/camera/cycles/$cycleId';
+
+  Future<CameraHistory> cameraHistory(String roomId, String cycleId, int page) async {
+    final data = await _api.get('${_cycleCamera(roomId, cycleId)}/snapshots',
+        query: {'page': '$page'}) as Map<String, dynamic>;
+    return (
+      items: [
+        for (final item in data['items'] as List<dynamic>)
+          (id: item['id'] as String, capturedAt: item['capturedAt'] as String),
+      ],
+      totalPages: data['totalPages'] as int,
+      retentionHours: data['retentionHours'] as num,
+    );
+  }
+
+  Future<Uint8List> cameraSnapshot(String roomId, String cycleId, String id) async {
+    final image = await _api.getBytes('${_cycleCamera(roomId, cycleId)}/snapshots/$id');
+    return Uint8List.fromList(image.bytes);
   }
 
   /// Ảnh camera mới nhất; ném ApiException NO_SNAPSHOT (404) nếu chưa có ảnh.

@@ -23,6 +23,16 @@ class DateIn(BaseModel):
     date: dt.date | None = None     # null = quay về ngày thật
 
 
+@router.get("/status")
+def get_status():
+    date = clock.demo_date()
+    return {
+        "enabled": clock.demo_enabled(),
+        "today": (date or clock.real_today()).isoformat(),
+        "demoDate": date.isoformat() if date else None,
+    }
+
+
 @router.put("/date")
 def set_date(body: DateIn):
     _guard()

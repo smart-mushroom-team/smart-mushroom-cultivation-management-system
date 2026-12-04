@@ -160,8 +160,16 @@ def cache_stub(monkeypatch):
     return store
 
 
+@pytest.fixture(autouse=True)
+def snap_dir(tmp_path, monkeypatch):
+    path = tmp_path / "snaps"
+    monkeypatch.setenv("SNAPSHOT_DIR", str(path))
+    monkeypatch.setenv("SNAPSHOT_RETENTION_HOURS", "24")
+    return path
+
+
 @pytest.fixture()
-def client(db, cache_stub, published):
+def client(db, cache_stub, published, snap_dir):
     from fastapi.testclient import TestClient
 
     from app.main import app

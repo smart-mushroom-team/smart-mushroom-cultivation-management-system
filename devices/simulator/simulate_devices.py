@@ -211,9 +211,15 @@ def provision(http, base: str, email: str, password: str, rooms: list[str] | Non
             label = f"SIM {kind} {names[room]}"
             if cur is None:
                 interval = opts.interval if kind == "sensor" else opts.camera_interval
-                key = call("post", "/api/monitoring/devices",
-                           json={"name": label, "type": dtype, "roomId": room, "intervalSec": max(5, int(interval)),
-                                 "isSimulated": True})["apiKey"]
+                body = {"name": label, "type": dtype, "roomId": room, "intervalSec": max(5, int(interval)), "isSimulated": True}
+                if kind == "camera":
+                    used_slots = {d["cameraSlot"] for d in existing if d["type"] == dtype}
+                    slot = next((slot for slot in (1, 2) if slot not in used_slots), None)
+                    if slot is None:
+                        out(f"Bỏ qua camera phòng '{names[room]}': cả hai vị trí đã được đăng ký.")
+                        continue
+                    body["cameraSlot"] = slot
+                key = call("post", "/api/monitoring/devices", json=body)["apiKey"]
             elif cur["isSimulated"]:
                 key = call("post", f"/api/monitoring/devices/{cur['id']}/rotate-key")["apiKey"]
                 label = cur["name"]

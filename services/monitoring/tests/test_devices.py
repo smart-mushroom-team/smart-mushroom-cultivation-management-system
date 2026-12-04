@@ -26,7 +26,7 @@ def test_create_returns_key_once_and_stores_only_hash(client, operator, room, db
 
 
 def test_create_also_creates_default_thresholds_for_sensor_only(client, operator, room, db):
-    create(client, operator, room, type="CAMERA", name="Cam")
+    assert create(client, operator, room, type="CAMERA", name="Cam", cameraSlot=1).status_code == 201
     with db.connect() as c:
         assert c.execute(text("SELECT count(*) FROM room_thresholds")).scalar() == 0
     create(client, operator, room)
@@ -48,20 +48,21 @@ def test_core_down_fails_closed(client, operator, room, core):
     assert create(client, operator, room).status_code == 503
 
 
-def test_one_active_device_per_type_per_room(client, operator, room):
+def test_one_sensor_and_two_camera_slots_per_room(client, operator, room):
     assert create(client, operator, room).status_code == 201
     r = create(client, operator, room, name="Cảm biến 2")
     assert r.status_code == 409 and r.json()["error"]["code"] == "DEVICE_EXISTS_IN_ROOM"
-    assert create(client, operator, room, type="CAMERA", name="Cam").status_code == 201      # khác loại thì được
+    assert create(client, operator, room, type="CAMERA", name="Cam 1", cameraSlot=1).status_code == 201
+    assert create(client, operator, room, type="CAMERA", name="Cam 2", cameraSlot=2).status_code == 201
+    assert create(client, operator, room, type="CAMERA", name="Cam trùng", cameraSlot=1).status_code == 409
 
 
-def test_replace_device_after_deactivating_old(client, operator, room):
+def test_device_reserves_position_until_deleted(client, operator, admin, room):
     old = create(client, operator, room).json()["id"]
     assert client.patch(f"/devices/{old}", json={"status": "INACTIVE"}, headers=operator).json()["status"] == "INACTIVE"
-    new = create(client, operator, room, name="Thay thế")
-    assert new.status_code == 201
-    r = client.patch(f"/devices/{old}", json={"status": "ACTIVE"}, headers=operator)          # bật lại cái cũ -> trùng
-    assert r.status_code == 409
+    assert create(client, operator, room, name="Thay thế").status_code == 409
+    assert client.delete(f"/devices/{old}", headers=admin).status_code == 200
+    assert create(client, operator, room, name="Thay thế").status_code == 201
 
 
 def test_deactivated_device_rejected_then_accepted_again(client, operator, room):
@@ -96,7 +97,7 @@ def test_list_filters_and_online_flag(client, operator, room, core):
     d = create(client, operator, room).json()
     other = str(uuid.uuid4())
     core.rooms.add(other)
-    create(client, operator, other, type="CAMERA", name="Cam")
+    assert create(client, operator, other, type="CAMERA", name="Cam", cameraSlot=1).status_code == 201
     assert len(client.get("/devices", headers=operator).json()) == 2
     assert [x["id"] for x in client.get(f"/devices?roomId={room}", headers=operator).json()] == [d["id"]]
     assert len(client.get("/devices?type=CAMERA", headers=operator).json()) == 1

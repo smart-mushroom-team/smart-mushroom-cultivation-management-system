@@ -12,9 +12,17 @@ def new_variety(client, operator, name="Nấm thử", **kw):
     return r.json()
 
 
-def rent_with(client, farm, n=1, **choice):
+def package_for_variety(client, admin, variety_id):
+    response = client.post("/packages", json={
+        "name": "Gói theo giống", "durationDays": 30, "pricePerTray": 100, "varietyIds": [variety_id],
+    }, headers=admin)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def rent_with(client, farm, n=1, *, package_id=None, **choice):
     h = make_token("CUSTOMER", str(uuid.uuid4()), "Khách A")
-    r = client.post("/rentals", json={"packageId": farm["pkg"], "trayCount": n, **choice}, headers=h)
+    r = client.post("/rentals", json={"packageId": package_id or farm["pkg"], "trayCount": n, **choice}, headers=h)
     return h, r
 
 
@@ -54,9 +62,9 @@ def test_rent_without_variety_is_none(client, farm):
     assert client.get("/my-trays", headers=h).json()[0]["variety_status"] == "NONE"
 
 
-def test_rent_with_catalog_variety_is_approved_for_all_trays(client, farm, operator, db):
+def test_rent_with_catalog_variety_is_approved_for_all_trays(client, farm, operator, admin, db):
     v = new_variety(client, operator, "Nấm bào ngư X")
-    h, r = rent_with(client, farm, 2, varietyId=v["id"])
+    h, r = rent_with(client, farm, 2, package_id=package_for_variety(client, admin, v["id"]), varietyId=v["id"])
     assert r.status_code == 201 and r.json()["varietyStatus"] == "APPROVED"
     rows = client.get("/my-trays", headers=h).json()
     assert {x["variety"] for x in rows} == {"Nấm bào ngư X"} and {x["variety_status"] for x in rows} == {"APPROVED"}
@@ -64,9 +72,12 @@ def test_rent_with_catalog_variety_is_approved_for_all_trays(client, farm, opera
     assert notes(db, "VARIETY_PENDING") == []
 
 
-def test_rent_with_custom_name_matching_catalog_is_approved(client, farm, operator):
-    new_variety(client, operator, "Nấm Sò")
-    h, r = rent_with(client, farm, customVariety="  nấm   sò ")
+def test_rent_with_custom_name_matching_catalog_is_approved(client, farm, operator, admin):
+    v = new_variety(client, operator, "Nấm Sò")
+    _, mismatch = rent_with(client, farm, customVariety="  nấm   sò ")
+    assert mismatch.status_code == 409 and mismatch.json()["error"]["code"] == "PACKAGE_VARIETY_MISMATCH"
+    h, r = rent_with(client, farm, package_id=package_for_variety(client, admin, v["id"]), customVariety="  nấm   sò ")
+    assert r.status_code == 201, r.text
     assert r.json()["varietyStatus"] == "APPROVED" and r.json()["variety"] == "Nấm Sò"
 
 
@@ -177,9 +188,10 @@ def test_pending_and_stage_in_one_patch_is_blocked_unless_operator_sets_variety(
 
 
 # ---------------------------------------------------------------- khoảng phù hợp của giống (đánh giá số đo trên app)
-def test_variety_info_follows_catalog_variety_only(client, farm, operator):
+def test_variety_info_follows_catalog_variety_only(client, farm, operator, admin):
     v = new_variety(client, operator, "Nấm Có Khoảng", growthDays=35, tempMin=20, tempMax=28.5, humMin=80, humMax=90)
-    h, _ = rent_with(client, farm, varietyId=v["id"])
+    h, response = rent_with(client, farm, package_id=package_for_variety(client, admin, v["id"]), varietyId=v["id"])
+    assert response.status_code == 201, response.text
     row = client.get("/my-trays", headers=h).json()[0]
     assert row["variety_info"] == {"growth_days": 35, "temp_min": 20.0, "temp_max": 28.5, "hum_min": 80.0, "hum_max": 90.0}
     assert "vi_temp_min" not in row

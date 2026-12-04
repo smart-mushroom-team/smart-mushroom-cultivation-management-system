@@ -6,6 +6,7 @@ import pathlib
 from contextlib import asynccontextmanager
 
 from apscheduler.schedulers.background import BackgroundScheduler
+
 from common.app_factory import create_app
 from common.migrate import run_migrations
 
@@ -17,11 +18,11 @@ from .routers import (
     internal,
     notifications,
     packages,
+    policies,
     rentals,
     rooms,
-    varieties,
     termination,
-    policies,
+    varieties,
 )
 
 log = logging.getLogger("core")

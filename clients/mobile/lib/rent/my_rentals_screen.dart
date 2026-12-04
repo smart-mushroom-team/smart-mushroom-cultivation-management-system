@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../core/api_client.dart';
@@ -186,6 +186,7 @@ class RentalDetailScreen extends StatefulWidget {
 }
 
 class _RentalDetailScreenState extends State<RentalDetailScreen> {
+  MyRental? _currentRental;
   List<Map<String,dynamic>> _requests=[];
   bool _sending=false;
   TraysData? _data;
@@ -200,11 +201,14 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
 
   Future<void> _load() async {
     try {
-      final reqs=await RentalRepository(widget.auth.api).myTerminations();
+      final repository = RentalRepository(widget.auth.api);
+      final rentals = await repository.mine();
+      final reqs = await repository.myTerminations();
       final d = await TrayRepository(widget.auth.api).myTrays(status: 'ALL', rentalStatus: 'ALL', rentalId: widget.rental.id);
       if (mounted) {
         setState(() {
           _data = d;
+          _currentRental = rentals.where((r) => r.id == widget.rental.id).firstOrNull;
           _requests = reqs.where((r)=>r['rental_id']==widget.rental.id).toList();
           _error = null;
         });
@@ -233,7 +237,7 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final r = widget.rental;
+    final r = _currentRental ?? widget.rental;
     final d = _data;
     return Scaffold(
       appBar: AppBar(title: Text(r.packageName)),
@@ -253,7 +257,10 @@ class _RentalDetailScreenState extends State<RentalDetailScreen> {
                 'Yêu cầu kết thúc: ${req['status']} · còn ${req['remaining_days']} ngày · hoàn ${formatVnd(req['refund_amount'] as num)}${req['rejection_reason']!=null ? ' · Lý do: ${req['rejection_reason']}' : ''}',
               )),
             ],
-            if(r.isActive && r.growingCount==0 && !_requests.any((req)=>['PENDING_REVIEW','APPROVED','REFUNDED'].contains(req['status'])))
+            if (_error == null &&
+                _currentRental != null &&
+                (r.canRequestTermination ?? (r.isActive && r.growingCount == 0)) &&
+                !_requests.any((req) => ['PENDING_REVIEW', 'APPROVED', 'REFUNDED'].contains(req['status'])))
               FilledButton(onPressed:_sending?null:_requestTermination,child:const Text('Yêu cầu kết thúc gói thuê')),
             const SizedBox(height: 16),
             const Text('Các khay của đơn' , style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
