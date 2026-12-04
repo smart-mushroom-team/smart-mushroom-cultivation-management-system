@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install ruff pytest -r services/${{ matrix.service }}/requirements.txt
+      - if: matrix.service == 'monitoring'
+        run: pip install -r devices/simulator/requirements.txt
       - run: ruff check libs services
       - run: PYTHONPATH=../../libs/common:. python -m pytest -q
         working-directory: services/${{ matrix.service }}

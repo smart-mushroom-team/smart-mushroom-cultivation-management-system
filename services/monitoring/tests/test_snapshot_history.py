@@ -18,6 +18,7 @@ def jpeg(tag: int) -> bytes:
 @pytest.fixture(autouse=True)
 def snap_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("SNAPSHOT_DIR", str(tmp_path / "snaps"))
+    monkeypatch.setenv("SNAPSHOT_RETENTION_HOURS", "24")
     return tmp_path / "snaps"
 
 

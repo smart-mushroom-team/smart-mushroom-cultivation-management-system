@@ -21,8 +21,11 @@ def seed(db):
             for r in range(rooms):
                 rid = c.execute(text("INSERT INTO rooms(name) VALUES (:n) RETURNING id"), {"n": f"R{r}"}).scalar()
                 for i in range(n_trays):
+                    shelf, slot = divmod(i, 4)
                     c.execute(text("INSERT INTO trays(tray_code,room_id,location_row,location_shelf,location_slot) "
-                                   "VALUES (:c,:r,1,1,:s)"), {"c": f"R{r}-T{i}", "r": rid, "s": i + 1})
+                                   "VALUES (:c,:r,:row,:shelf,:slot)"),
+                              {"c": f"R{r}-T{i}", "r": rid, "row": shelf // 2 + 1,
+                               "shelf": shelf % 2 + 1, "slot": slot + 1})
             return str(c.execute(text("INSERT INTO rental_packages(name,duration_days,price_per_tray) "
                                       "VALUES ('30',30,100) RETURNING id")).scalar())
     return _seed
