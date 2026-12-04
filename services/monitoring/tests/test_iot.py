@@ -1,4 +1,5 @@
 """Bước 2b: nhận số liệu cảm biến, ảnh camera, và xem lại (có kiểm tra quyền)."""
+
 import datetime as dt
 import os
 import uuid
@@ -24,7 +25,11 @@ def stored(snap_dir):
 
 
 def make_device(client, operator, room, type_="SENSOR_NODE"):
-    r = client.post("/devices", json={"name": f"d-{uuid.uuid4().hex[:4]}", "type": type_, "roomId": room, **({"cameraSlot": 1} if type_ == "CAMERA" else {})}, headers=operator)
+    r = client.post(
+        "/devices",
+        json={"name": f"d-{uuid.uuid4().hex[:4]}", "type": type_, "roomId": room, **({"cameraSlot": 1} if type_ == "CAMERA" else {})},
+        headers=operator,
+    )
     assert r.status_code == 201, r.text
     return r.json()["apiKey"]
 
@@ -68,27 +73,34 @@ def test_humidity_only_is_accepted(client, sensor, db):
     assert rows(db, "SELECT temperature IS NULL FROM sensor_readings") is True
 
 
-@pytest.mark.parametrize("body", [
-    {}, {"temperature": 200, "humidity": 50}, {"temperature": -50}, {"humidity": 101}, {"humidity": -1},
-    {"temperature": "abc"}, {"temperature": 25, "recordedAt": "không-phải-ngày"},
-])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"temperature": 200, "humidity": 50},
+        {"temperature": -50},
+        {"humidity": 101},
+        {"humidity": -1},
+        {"temperature": "abc"},
+        {"temperature": 25, "recordedAt": "không-phải-ngày"},
+    ],
+)
 def test_invalid_telemetry_rejected_and_not_stored(client, sensor, db, body):
     assert tele(client, sensor, **body).status_code == 422
     assert rows(db, "SELECT count(*) FROM sensor_readings") == 0
 
 
 def test_nan_rejected(client, sensor, db):
-    r = client.post("/iot/telemetry", content=b'{"temperature": NaN, "humidity": 50}',
-                    headers={"X-Device-Key": sensor, "Content-Type": "application/json"})
+    r = client.post("/iot/telemetry", content=b'{"temperature": NaN, "humidity": 50}', headers={"X-Device-Key": sensor, "Content-Type": "application/json"})
     assert r.status_code == 422 and rows(db, "SELECT count(*) FROM sensor_readings") == 0
 
 
 def test_timestamps(client, sensor, db):
     now = dt.datetime.now(dt.timezone.utc)
-    assert tele(client, sensor, temperature=25, recordedAt=(now + dt.timedelta(hours=1)).isoformat()).status_code == 422   # tương lai
-    assert tele(client, sensor, temperature=25, recordedAt=(now - dt.timedelta(days=30)).isoformat()).status_code == 422    # quá cũ
-    assert tele(client, sensor, temperature=25, recordedAt=(now + dt.timedelta(minutes=2)).isoformat()).status_code == 202   # lệch nhẹ
-    naive = (now - dt.timedelta(minutes=10)).replace(tzinfo=None).isoformat()          # không có múi giờ: coi là UTC
+    assert tele(client, sensor, temperature=25, recordedAt=(now + dt.timedelta(hours=1)).isoformat()).status_code == 422  # tương lai
+    assert tele(client, sensor, temperature=25, recordedAt=(now - dt.timedelta(days=30)).isoformat()).status_code == 422  # quá cũ
+    assert tele(client, sensor, temperature=25, recordedAt=(now + dt.timedelta(minutes=2)).isoformat()).status_code == 202  # lệch nhẹ
+    naive = (now - dt.timedelta(minutes=10)).replace(tzinfo=None).isoformat()  # không có múi giờ: coi là UTC
     assert tele(client, sensor, temperature=25, recordedAt=naive).status_code == 202
     assert rows(db, "SELECT count(*) FROM sensor_readings") == 2
 
@@ -96,15 +108,15 @@ def test_timestamps(client, sensor, db):
 def test_late_packet_does_not_overwrite_newer_snapshot(client, sensor, room, db, cache_stub):
     now = dt.datetime.now(dt.timezone.utc)
     tele(client, sensor, temperature=30, recordedAt=now.isoformat())
-    tele(client, sensor, temperature=20, recordedAt=(now - dt.timedelta(minutes=5)).isoformat())   # gói đến trễ
+    tele(client, sensor, temperature=20, recordedAt=(now - dt.timedelta(minutes=5)).isoformat())  # gói đến trễ
     assert cache_stub[f"snap:{room}"]["temperature"] == 30
-    assert rows(db, "SELECT count(*) FROM sensor_readings") == 2                                    # vẫn lưu để làm lịch sử
+    assert rows(db, "SELECT count(*) FROM sensor_readings") == 2  # vẫn lưu để làm lịch sử
 
 
 def test_telemetry_key_checks(client, sensor, camera, db, published):
     assert tele(client, "khoa-sai", temperature=25).status_code == 401
     assert client.post("/iot/telemetry", json={"temperature": 25}).status_code == 401
-    r = tele(client, camera, temperature=25)                                   # camera gửi số liệu
+    r = tele(client, camera, temperature=25)  # camera gửi số liệu
     assert r.status_code == 400 and r.json()["error"]["code"] == "WRONG_DEVICE_TYPE"
     assert rows(db, "SELECT count(*) FROM sensor_readings") == 0 and published == []
 
@@ -128,18 +140,21 @@ def test_snapshot_multipart(client, camera, room, snap_dir):
 def test_snapshots_accumulate_history_and_latest_is_newest(client, camera, room, snap_dir, operator, db):
     snap(client, camera, JPEG)
     snap(client, camera, JPEG2)
-    assert len(stored(snap_dir)) == 2                                         # giữ lịch sử, không ghi đè
+    assert len(stored(snap_dir)) == 2  # giữ lịch sử, không ghi đè
     assert rows(db, "SELECT count(*) FROM camera_snapshots") == 2
     assert client.get(f"/rooms/{room}/camera/latest", headers=operator).content == JPEG2
-    assert not list(snap_dir.rglob("*.tmp"))                                  # không còn tệp tạm
+    assert not list(snap_dir.rglob("*.tmp"))  # không còn tệp tạm
 
 
-@pytest.mark.parametrize("data,ctype,code,err", [
-    (PNG, "image/jpeg", 415, "NOT_A_JPEG"),                       # khai là JPEG nhưng byte đầu là PNG
-    (b"<html>hi</html>", "image/jpeg", 415, "NOT_A_JPEG"),
-    (JPEG, "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE"),
-    (b"\xff\xd8\xff" + b"0" * 1_600_000, "image/jpeg", 413, "IMAGE_TOO_LARGE"),
-])
+@pytest.mark.parametrize(
+    "data,ctype,code,err",
+    [
+        (PNG, "image/jpeg", 415, "NOT_A_JPEG"),  # khai là JPEG nhưng byte đầu là PNG
+        (b"<html>hi</html>", "image/jpeg", 415, "NOT_A_JPEG"),
+        (JPEG, "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE"),
+        (b"\xff\xd8\xff" + b"0" * 1_600_000, "image/jpeg", 413, "IMAGE_TOO_LARGE"),
+    ],
+)
 def test_bad_snapshots_rejected_and_nothing_saved(client, camera, snap_dir, data, ctype, code, err):
     r = snap(client, camera, data, ctype)
     assert r.status_code == code and r.json()["error"]["code"] == err
@@ -148,11 +163,11 @@ def test_bad_snapshots_rejected_and_nothing_saved(client, camera, snap_dir, data
 
 def test_snapshot_key_checks(client, sensor, camera, operator, room, snap_dir):
     assert snap(client, "khoa-sai").status_code == 401
-    r = snap(client, sensor)                                                  # cảm biến gửi ảnh
+    r = snap(client, sensor)  # cảm biến gửi ảnh
     assert r.status_code == 400 and r.json()["error"]["code"] == "WRONG_DEVICE_TYPE"
     cid = client.get(f"/devices?roomId={room}&type=CAMERA", headers=operator).json()[0]["id"]
     client.patch(f"/devices/{cid}", json={"status": "INACTIVE"}, headers=operator)
-    assert snap(client, camera).status_code == 401                            # camera đã tắt
+    assert snap(client, camera).status_code == 401  # camera đã tắt
     assert stored(snap_dir) == []
 
 
@@ -188,7 +203,7 @@ def test_latest_reads_cache_then_db_fallback(client, sensor, room, operator, cac
     tele(client, sensor, temperature=25, humidity=80)
     r = client.get(f"/rooms/{room}/latest", headers=operator).json()
     assert r["snapshot"]["temperature"] == 25 and r["deviceOnline"] is True
-    cache_stub.clear()                                                         # Redis mất dữ liệu
+    cache_stub.clear()  # Redis mất dữ liệu
     r = client.get(f"/rooms/{room}/latest", headers=operator).json()
     assert r["snapshot"]["humidity"] == 80
 
