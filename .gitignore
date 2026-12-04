@@ -10,6 +10,8 @@ dist/
 build/
 .dart_tool/
 *.log
+/.vscode/
+*.tsbuildinfo
 # bí mật - KHÔNG commit
 secrets/
 firebase-service-account.json

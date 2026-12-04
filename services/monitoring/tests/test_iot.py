@@ -24,7 +24,7 @@ def stored(snap_dir):
 
 
 def make_device(client, operator, room, type_="SENSOR_NODE"):
-    r = client.post("/devices", json={"name": f"d-{uuid.uuid4().hex[:4]}", "type": type_, "roomId": room}, headers=operator)
+    r = client.post("/devices", json={"name": f"d-{uuid.uuid4().hex[:4]}", "type": type_, "roomId": room, **({"cameraSlot": 1} if type_ == "CAMERA" else {})}, headers=operator)
     assert r.status_code == 201, r.text
     return r.json()["apiKey"]
 
@@ -164,30 +164,11 @@ def test_camera_latest_for_operator(client, camera, room, operator):
     assert r.headers["cache-control"] == "no-store" and r.headers["x-captured-at"]
 
 
-def test_camera_latest_customer_needs_active_rental(client, camera, room, core):
+def test_room_camera_latest_is_staff_only(client, camera, room, core):
     snap(client, camera)
     uid = str(uuid.uuid4())
-    h = make_token("CUSTOMER", uid)
-    r = client.get(f"/rooms/{room}/camera/latest", headers=h)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "NO_ACTIVE_RENTAL"
     core.access.add((room, uid))
-    assert client.get(f"/rooms/{room}/camera/latest", headers=h).content == JPEG
-    core.access.clear()                                                       # đơn hết hạn: mất quyền NGAY, không cache
-    assert client.get(f"/rooms/{room}/camera/latest", headers=h).status_code == 403
-
-
-def test_customer_cannot_see_another_room(client, camera, room, core):
-    snap(client, camera)
-    uid = str(uuid.uuid4())
-    other = str(uuid.uuid4())
-    core.access.add((other, uid))
     assert client.get(f"/rooms/{room}/camera/latest", headers=make_token("CUSTOMER", uid)).status_code == 403
-
-
-def test_camera_latest_core_down_fails_closed(client, camera, room, core):
-    snap(client, camera)
-    core.down = True
-    assert client.get(f"/rooms/{room}/camera/latest", headers=make_token("CUSTOMER")).status_code == 503
 
 
 def test_camera_latest_other_errors(client, camera, room, operator):

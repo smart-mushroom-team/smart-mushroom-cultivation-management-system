@@ -96,7 +96,7 @@ def customer():
 @pytest.fixture()
 def farm(client, admin, operator):
     """1 phòng, 3 khay, 1 gói 30 ngày."""
-    room = client.post("/rooms", json={"name": "P1"}, headers=operator).json()["id"]
+    room = client.post("/rooms", json={"name": "P1"}, headers=admin).json()["id"]
     for i in range(3):
         client.post("/trays", json={"trayCode": f"T{i}", "roomId": room, "row": 1, "shelf": 1, "slot": i + 1}, headers=operator)
     pkg = client.post("/packages", json={"name": "30", "durationDays": 30, "pricePerTray": 100}, headers=admin).json()["id"]

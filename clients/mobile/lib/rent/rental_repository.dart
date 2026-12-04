@@ -84,6 +84,7 @@ class MyRental {
     required this.pricePerTray,
     required this.totalAmount,
     required this.growingCount,
+    this.canRequestTermination,
   });
 
   final String id;
@@ -98,6 +99,7 @@ class MyRental {
   final int growingCount; // số khay còn đang nuôi (đơn hết hạn mà > 0 thì khay cần nhân viên xử lý)
 
   bool get isActive => status == 'ACTIVE';
+  final bool? canRequestTermination;
 
   String get statusText => switch (status) {
         'ACTIVE' => 'Đang thuê',
@@ -117,6 +119,7 @@ class MyRental {
         pricePerTray: (j['price_per_tray'] as num?) ?? 0,
         totalAmount: (j['total_amount'] as num?) ?? 0,
         growingCount: (j['growing_count'] as num?)?.toInt() ?? 0,
+        canRequestTermination: j['can_request_termination'] as bool?,
       );
 }
 

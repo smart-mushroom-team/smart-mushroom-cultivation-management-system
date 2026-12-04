@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mushroom_mobile/app.dart';
@@ -59,6 +59,8 @@ Future<http.Response> base(http.Request r, {List<Map<String, dynamic>>? trays, M
       return jsonResponse(trays ?? [cycleJson()]);
     case '/api/core/rentals/mine':
       return jsonResponse(rentals ?? []);
+    case '/api/core/terminations/mine':
+      return jsonResponse([]);
     case '/api/core/rooms':
       return jsonResponse([
         {'id': 'room1', 'name': 'Phòng Ủ 1', 'status': 'ACTIVE'}
@@ -87,7 +89,14 @@ Future<http.Response> base(http.Request r, {List<Map<String, dynamic>>? trays, M
         {'t': '2026-10-31T08:10:00+00:00', 'temp': 28.0, 'hum': 90.0, 'n': 10},
       ]);
     case '/api/monitoring/rooms/room1/camera/cycles/c1/latest':
+    case '/api/monitoring/rooms/room1/camera/cycles/c1/snapshots/photo-1':
       return http.Response.bytes(pngBytes, 200, headers: {'content-type': 'image/png', 'x-captured-at': '2026-10-31T03:20:00+00:00'});
+    case '/api/monitoring/rooms/room1/camera/cycles/c1/snapshots':
+      return jsonResponse({
+        'items': [{'id': 'photo-1', 'capturedAt': '2026-10-31T03:20:00+00:00'}],
+        'totalPages': 1,
+        'retentionHours': 1,
+      });
   }
   return errorResponse(404, 'NOT_FOUND', 'Không có');
 }
@@ -206,6 +215,19 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('camera-image')), 150, scrollable: find.byType(Scrollable).last);
     expect(find.byKey(const Key('camera-image')), findsOneWidget);
     expect(find.text('Chụp lúc 10:20 31/10/2026'), findsOneWidget);
+    final history = find.text('Xem lịch sử ảnh');
+    await tester.scrollUntilVisible(history, 100, scrollable: find.byType(Scrollable).last);
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+    expect(find.text('Lịch sử ảnh khu vực khay'), findsOneWidget);
+    expect(find.textContaining('1 giờ'), findsOneWidget);
+    await tester.tap(find.text('10:20 31/10/2026'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Image)), findsOneWidget);
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Nhật ký tiến độ'), 300, scrollable: find.byType(Scrollable).last);
     expect(find.text('Cấy giống → Ủ tơ'), findsOneWidget);
     expect(find.text('Tơ lan đều'), findsOneWidget);

@@ -1,16 +1,15 @@
 """Early termination: snapshot refund at request time; human-reviewed bank transfer."""
 import datetime as dt
 from decimal import Decimal, ROUND_HALF_UP
-from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from common.db import engine
 from common.errors import AppError
 from common.security import CurrentUser, require_roles
+from .. import clock
 
 router = APIRouter(prefix="/terminations", tags=["terminations"])
-TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 class RequestIn(BaseModel):
     bankName: str = Field(min_length=2,max_length=100)
@@ -35,17 +34,16 @@ def serialize(r):
 
 @router.post('/rentals/{rental_id}',status_code=201)
 def request_termination(rental_id: str, body: RequestIn, user: CurrentUser=Depends(require_roles('CUSTOMER'))):
-    now=dt.datetime.now(TZ)
+    today = clock.today()
     with engine().begin() as c:
         r=c.execute(text('SELECT * FROM rentals WHERE id=CAST(:r AS uuid) AND customer_id=CAST(:u AS uuid) FOR UPDATE'),{'r':rental_id,'u':user.id}).first()
         if not r: raise AppError(404,'RENTAL_NOT_FOUND','Không tìm thấy đơn thuê')
-        if r.status!='ACTIVE': raise AppError(409,'NOT_ACTIVE','Đơn không còn hoạt động')
+        if r.status != 'ACTIVE' or not r.start_date <= today <= r.end_date:
+            raise AppError(409, 'NOT_ACTIVE', 'Đơn không còn hiệu lực')
         pending=c.execute(text("SELECT 1 FROM rental_termination_requests WHERE rental_id=:r AND status IN ('PENDING_REVIEW','APPROVED','REFUNDED')"),{'r':r.id}).scalar()
         if pending: raise AppError(409,'REQUEST_EXISTS','Đơn đã có yêu cầu đang xử lý')
-        # Each started 24-hour interval counts as a used day; snapshot at the server's receipt time.
-        started=dt.datetime.combine(r.start_date,dt.time.min,tzinfo=TZ)
-        elapsed=max(0,(now-started).total_seconds())
-        used=min(r.duration_days,max(1,int((elapsed+86399.999999)//86400)))
+        # Count the current business day as used, including when demo mode sets the date.
+        used = min(r.duration_days, (today - r.start_date).days + 1)
         remaining=max(0,r.duration_days-used)
         if remaining==0: raise AppError(409,'NO_DAYS_LEFT','Đơn không còn ngày thuê để hoàn tiền')
         # All cycles must have finished before a customer can request early termination.

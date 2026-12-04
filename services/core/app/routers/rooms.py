@@ -139,7 +139,7 @@ def _ensure_position_empty(c, room_id, row, shelf, slot, exclude_tray_id=None):
 
 
 @router.post("/trays", status_code=201)
-def create_tray(body: TrayIn, _=Depends(require_roles("ADMIN"))):
+def create_tray(body: TrayIn, _=Depends(require_roles("OPERATOR"))):
     try:
         with engine().begin() as c:
             if not c.execute(text("SELECT 1 FROM rooms WHERE id=:i AND status='ACTIVE'"), {"i": body.roomId}).first():
@@ -155,7 +155,7 @@ def create_tray(body: TrayIn, _=Depends(require_roles("ADMIN"))):
 
 
 @router.patch("/trays/{tray_id}", summary="Sửa mã / vị trí khay (đổi phòng chỉ khi khay đang AVAILABLE)")
-def update_tray(tray_id: str, body: TrayPatch, _=Depends(require_roles("ADMIN"))):
+def update_tray(tray_id: str, body: TrayPatch, _=Depends(require_roles("OPERATOR"))):
     try:
         with engine().begin() as c:
             tray = c.execute(text("SELECT * FROM trays WHERE id=:i FOR UPDATE"), {"i": tray_id}).first()
@@ -182,7 +182,7 @@ def update_tray(tray_id: str, body: TrayPatch, _=Depends(require_roles("ADMIN"))
 
 
 @router.delete("/trays/{tray_id}", status_code=204, summary="Xóa khay chưa từng thuê")
-def delete_tray(tray_id: str, _=Depends(require_roles("ADMIN"))):
+def delete_tray(tray_id: str, _=Depends(require_roles("OPERATOR"))):
     with engine().begin() as c:
         if not c.execute(text("SELECT 1 FROM trays WHERE id=:i FOR UPDATE"), {"i": tray_id}).first():
             raise AppError(404, "TRAY_NOT_FOUND", "Khay không tồn tại")

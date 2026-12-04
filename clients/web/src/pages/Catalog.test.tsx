@@ -9,11 +9,22 @@ const base = { 'GET /api/core/notifications': () => json([]), 'GET /api/core/roo
 const sent = (m: ReturnType<typeof mockApi>, key: string) => m.calls.filter((c) => c.key === key).map((c) => JSON.parse(String(c.init?.body ?? 'null')))
 
 describe('quyền truy cập', () => {
-  it('Operator vào thẳng /danh-muc thì thấy "Không đủ quyền", không gọi API danh mục', async () => {
+  it('Operator sửa được khay và bị chặn ở tab Phòng, Gói thuê', async () => {
     storedSession('OPERATOR')
-    const m = mockApi({ ...base })
+    const m = mockApi({ ...base, 'PATCH /api/core/trays/t2': () => json(tray('t2', 'A-09')) })
     renderApp('/danh-muc')
-    expect(await screen.findByRole('heading', { name: 'Không đủ quyền' })).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sửa khay A-02' }))
+    const code = screen.getByLabelText('Mã khay')
+    await user.clear(code)
+    await user.type(code, 'A-09')
+    await user.click(screen.getByRole('button', { name: 'Lưu' }))
+    await waitFor(() => expect(sent(m, 'PATCH /api/core/trays/t2')).toEqual([{ trayCode: 'A-09', roomId: 'r1' }]))
+
+    for (const tab of ['Phòng', 'Gói thuê']) {
+      await user.click(screen.getByRole('button', { name: tab }))
+      expect(screen.getByRole('heading', { name: 'Không đủ quyền' })).toBeInTheDocument()
+    }
     expect(m.calls.some((c) => c.key.includes('packages'))).toBe(false)
   })
 })

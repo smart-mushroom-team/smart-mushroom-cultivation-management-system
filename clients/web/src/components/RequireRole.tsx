@@ -13,6 +13,10 @@ export function RequireRole({ roles }: { roles: Session['role'][] }) {
     return <Outlet />
   }
 
+  return <AccessDenied />
+}
+
+export function AccessDenied() {
   return (
     <section>
       <h1>Không đủ quyền</h1>

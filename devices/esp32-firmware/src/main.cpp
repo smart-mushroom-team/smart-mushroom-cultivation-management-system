@@ -99,6 +99,7 @@ void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
   Serial.printf("\n[WiFi] Dang ket noi '%s'", WIFI_SSID);
   WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(false);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
@@ -110,6 +111,7 @@ void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("\n[WiFi] OK. IP cua ESP32: %s  RSSI: %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
   } else {
+    WiFi.disconnect();
     Serial.println("\n[WiFi] THAT BAI. Kiem tra ten/mat khau, Wi-Fi phai la 2.4 GHz. Se thu lai sau.");
   }
   showScreen();
@@ -251,7 +253,10 @@ void setup() {
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {           // mất Wi-Fi (router khởi động lại...) thì tự kết nối lại
     static unsigned long lastTry = 0;
-    if (millis() - lastTry > 10000) { lastTry = millis(); connectWiFi(); }
+    if (millis() - lastTry > 10000) {
+      connectWiFi();
+      lastTry = millis();
+    }
   }
   if (millis() - lastSendMs >= SEND_INTERVAL_MS) {
     lastSendMs = millis();

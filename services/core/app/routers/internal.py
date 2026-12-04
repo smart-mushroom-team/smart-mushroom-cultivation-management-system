@@ -51,7 +51,8 @@ def cycle_camera_access(cycle_id: str, customerId: str, roomId: str):
         return {"allowed": False}
     with engine().connect() as c:
         row = c.execute(text("""
-            SELECT t.location_row, r.start_date
+            SELECT t.location_row, GREATEST(r.created_at,
+                       r.start_date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh') AS starts_at
             FROM cultivation_cycles cc
             JOIN rentals r ON r.id=cc.rental_id
             JOIN rental_trays rt ON rt.rental_id=cc.rental_id AND rt.tray_id=cc.tray_id
@@ -64,4 +65,4 @@ def cycle_camera_access(cycle_id: str, customerId: str, roomId: str):
     if row is None or row.location_row not in (1, 2, 3, 4):
         return {"allowed": False}
     return {"allowed": True, "cameraSlot": 1 if row.location_row <= 2 else 2,
-            "row": row.location_row, "since": row.start_date.isoformat()}
+            "row": row.location_row, "since": row.starts_at.isoformat()}

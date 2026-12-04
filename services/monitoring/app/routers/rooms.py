@@ -160,7 +160,7 @@ def _image(row) -> FileResponse:
 
 @router.get("/{room_id}/camera/latest", responses={200: {"content": {"image/jpeg": {}}}})
 def camera_latest(room_id: str, cameraSlot: int | None = Query(default=None, ge=1, le=2),
-                  user: CurrentUser = Depends(current_user)):
+                  user: CurrentUser = Depends(require_roles("OPERATOR"))):
     room_id, since = _access(room_id, user)
     with engine().connect() as c:
         row = c.execute(text(_SNAP_Q + " ORDER BY s.captured_at DESC, s.created_at DESC, s.id DESC LIMIT 1"),
@@ -170,9 +170,7 @@ def camera_latest(room_id: str, cameraSlot: int | None = Query(default=None, ge=
     return _image(row)
 
 
-@router.get("/{room_id}/camera/cycles/{cycle_id}/latest", responses={200: {"content": {"image/jpeg": {}}}},
-            summary="Mobile: ảnh camera của khay thuộc đợt nuôi đang thuê")
-def cycle_camera_latest(room_id: str, cycle_id: str, user: CurrentUser = Depends(current_user)):
+def _cycle_snapshot_params(room_id: str, cycle_id: str, user: CurrentUser) -> dict:
     room_id = snapshots.valid_room_id(room_id)
     cycle_id = snapshots.valid_uuid(cycle_id, "Đợt nuôi")
     if user.role != "CUSTOMER":
@@ -180,36 +178,68 @@ def cycle_camera_latest(room_id: str, cycle_id: str, user: CurrentUser = Depends
     access = core_client.cycle_camera_access(room_id, cycle_id, user.id)
     if not access.get("allowed") or access.get("cameraSlot") not in (1, 2):
         raise AppError(403, "NO_ACTIVE_RENTAL", "Bạn không có quyền xem camera của khay này")
-    since = dt.datetime.combine(dt.date.fromisoformat(access["since"]), dt.time.min, tzinfo=TZ7)
+    since = dt.datetime.fromisoformat(access["since"])
+    if since.tzinfo is None:
+        raise AppError(503, "CAMERA_ACCESS_UNAVAILABLE", "Chưa xác định được thời điểm bắt đầu thuê")
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=snapshots.retention_hours())
+    return {"r": room_id, "since": max(since, cutoff), "slot": access["cameraSlot"]}
+
+
+_SNAP_ORDER = " ORDER BY s.captured_at DESC, s.created_at DESC, s.id DESC"
+
+
+@router.get("/{room_id}/camera/cycles/{cycle_id}/latest", responses={200: {"content": {"image/jpeg": {}}}},
+            summary="Mobile: ảnh mới nhất của khu vực khay đang thuê")
+def cycle_camera_latest(room_id: str, cycle_id: str, user: CurrentUser = Depends(current_user)):
+    params = _cycle_snapshot_params(room_id, cycle_id, user)
     with engine().connect() as c:
-        row = c.execute(text(_SNAP_Q + " ORDER BY s.captured_at DESC, s.created_at DESC, s.id DESC LIMIT 1"),
-                        {"r": room_id, "since": since, "slot": access["cameraSlot"]}).first()
+        row = c.execute(text(_SNAP_Q + _SNAP_ORDER + " LIMIT 1"), params).first()
     if not row:
         raise AppError(404, "NO_SNAPSHOT", "Camera chưa có ảnh")
     return _image(row)
 
 
-@router.get("/{room_id}/camera/snapshots", summary="Lịch sử ảnh theo camera; phân trang 16 ảnh")
-def camera_history(room_id: str, cameraSlot: int | None = Query(default=None, ge=1, le=2),
-                   page: int = Query(default=1, ge=1), limit: int = Query(default=16, ge=1, le=100),
-                   user: CurrentUser = Depends(current_user)):
-    room_id, since = _access(room_id, user)
-    params = {"r": room_id, "since": since, "slot": cameraSlot, "n": limit, "offset": (page-1)*limit}
+def _snapshot_page(params: dict, page: int, limit: int) -> dict:
+    params = {**params, "n": limit, "offset": (page - 1) * limit}
     with engine().connect() as c:
         total = c.execute(text("SELECT count(*) FROM (" + _SNAP_Q + ") x"), params).scalar_one()
-        rows = c.execute(text(_SNAP_Q + " ORDER BY s.captured_at DESC, s.created_at DESC, s.id DESC LIMIT :n OFFSET :offset"), params)
+        rows = c.execute(text(_SNAP_Q + _SNAP_ORDER + " LIMIT :n OFFSET :offset"), params)
         items = [{"id": str(r.id), "capturedAt": r.captured_at.isoformat(), "sizeBytes": r.size_bytes} for r in rows]
     return {"items": items, "page": page, "total": total, "totalPages": max(1, (total+limit-1)//limit),
             "retentionHours": snapshots.retention_hours()}
 
 
-@router.get("/{room_id}/camera/snapshots/{snapshot_id}", responses={200: {"content": {"image/jpeg": {}}}})
-def camera_snapshot(room_id: str, snapshot_id: str, user: CurrentUser = Depends(current_user)):
-    room_id, since = _access(room_id, user)
-    sid = snapshots.valid_uuid(snapshot_id, "Ảnh")
+def _snapshot_by_id(params: dict, snapshot_id: str) -> FileResponse:
+    params = {**params, "i": snapshots.valid_uuid(snapshot_id, "Ảnh")}
     with engine().connect() as c:
-        row = c.execute(text(_SNAP_Q + " AND s.id=:i"),
-                        {"r": room_id, "since": since, "slot": None, "i": sid}).first()
+        row = c.execute(text(_SNAP_Q + " AND s.id=:i"), params).first()
     if not row:
         raise AppError(404, "NO_SNAPSHOT", "Ảnh không tồn tại")
     return _image(row)
+
+
+@router.get("/{room_id}/camera/cycles/{cycle_id}/snapshots", summary="Mobile: lịch sử ảnh khu vực khay đang thuê")
+def cycle_camera_history(room_id: str, cycle_id: str, page: int = Query(default=1, ge=1),
+                         limit: int = Query(default=16, ge=1, le=100), user: CurrentUser = Depends(current_user)):
+    return _snapshot_page(_cycle_snapshot_params(room_id, cycle_id, user), page, limit)
+
+
+@router.get("/{room_id}/camera/cycles/{cycle_id}/snapshots/{snapshot_id}",
+            responses={200: {"content": {"image/jpeg": {}}}})
+def cycle_camera_snapshot(room_id: str, cycle_id: str, snapshot_id: str,
+                          user: CurrentUser = Depends(current_user)):
+    return _snapshot_by_id(_cycle_snapshot_params(room_id, cycle_id, user), snapshot_id)
+
+
+@router.get("/{room_id}/camera/snapshots", summary="Lịch sử ảnh theo camera; phân trang 16 ảnh")
+def camera_history(room_id: str, cameraSlot: int | None = Query(default=None, ge=1, le=2),
+                   page: int = Query(default=1, ge=1), limit: int = Query(default=16, ge=1, le=100),
+                   user: CurrentUser = Depends(require_roles("OPERATOR"))):
+    room_id, since = _access(room_id, user)
+    return _snapshot_page({"r": room_id, "since": since, "slot": cameraSlot}, page, limit)
+
+
+@router.get("/{room_id}/camera/snapshots/{snapshot_id}", responses={200: {"content": {"image/jpeg": {}}}})
+def camera_snapshot(room_id: str, snapshot_id: str, user: CurrentUser = Depends(require_roles("OPERATOR"))):
+    room_id, since = _access(room_id, user)
+    return _snapshot_by_id({"r": room_id, "since": since, "slot": None}, snapshot_id)

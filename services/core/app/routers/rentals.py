@@ -139,11 +139,17 @@ def _create_rental(body: RentalIn, user: CurrentUser):
 
 @router.get("/mine", summary="BR-02: chỉ đơn của chính khách")
 def my_rentals(user: CurrentUser = Depends(require_roles("CUSTOMER"))):
+    today = clock.today()
     with engine().connect() as c:
         rows = c.execute(text("SELECT id,package_name,tray_count,status,start_date,end_date,duration_days,price_per_tray,total_amount,created_at,"
                               "(SELECT count(*) FROM cultivation_cycles cc WHERE cc.rental_id=rentals.id AND cc.status='GROWING') AS growing_count "
                               "FROM rentals WHERE customer_id=:u ORDER BY created_at DESC"), {"u": user.id})
-        return [dict(r._mapping, id=str(r.id)) for r in rows]
+        return [
+            dict(r._mapping, id=str(r.id),
+                 can_request_termination=r.status == "ACTIVE" and r.start_date <= today < r.end_date
+                 and r.growing_count == 0)
+            for r in rows
+        ]
 
 
 @router.get('/all', summary='Admin: tất cả đơn thuê')
