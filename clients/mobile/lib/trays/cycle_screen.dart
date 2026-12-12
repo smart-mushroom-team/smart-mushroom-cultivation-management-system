@@ -7,6 +7,7 @@ import '../rent/rental_repository.dart';
 import '../theme.dart';
 import '../variety/variety_models.dart';
 import '../variety/variety_sheet.dart';
+import '../widgets/flow_card.dart';
 import '../widgets/notice.dart';
 import 'camera_history_screen.dart';
 import 'condition.dart';
@@ -17,7 +18,7 @@ import 'tray_repository.dart';
 import 'trays_tab.dart' show StageBar;
 
 enum _Metric {
-  temperature('Nhiệt độ', '°C', Color(0xFFB4533A)),
+  temperature('Nhiệt độ', '°C', AppColors.sporeDeep),
   humidity('Độ ẩm', '%', Color(0xFF2F6F8F)),
   soil('Độ ẩm đất', '%', AppColors.moss);
 
@@ -99,33 +100,34 @@ class _CycleScreenState extends State<CycleScreen> {
   Widget _roomBody(Cycle? c, LatestReading? data, Object? error) {
     final range = c?.varietyRange;
     final a = assess(data, range, DateTime.now());
-    final values = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final values = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final metric in _Metric.values)
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(right: metric == _Metric.soil ? 0 : 6),
-              child: Semantics(
-                selected: _metric == metric,
-                child: OutlinedButton(
-                  key: ValueKey('metric-${metric.name}'),
-                  onPressed: () => setState(() => _metric = metric),
-                  style: OutlinedButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                    backgroundColor:
-                        _metric == metric ? AppColors.sporeSoft : null,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(metric.label, textAlign: TextAlign.center),
-                      Text(metric.value(data?.reading),
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
+          Semantics(
+            selected: _metric == metric,
+            child: TextButton(
+              key: ValueKey('metric-${metric.name}'),
+              onPressed: () => setState(() => _metric = metric),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.ink,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                backgroundColor: _metric == metric ? AppColors.sporeSoft : null,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                      child:
+                          Text(metric.label, style: AppStyles.supportingText)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                      child: Text(metric.value(data?.reading),
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontWeight: FontWeight.w700))),
+                ],
               ),
             ),
           ),
@@ -136,8 +138,6 @@ class _CycleScreenState extends State<CycleScreen> {
       children: [
         if (data?.reading == null) values,
         RoomReadingView(data: data, error: error, values: values),
-        const SizedBox(height: 12),
-        _Section(title: '24 giờ gần nhất', children: _chartBody()),
         if (a != null && range != null) ...[
           ConditionTiles(assessment: a, reading: data?.reading, range: range),
           EnvironmentNotice(assessment: a),
@@ -236,16 +236,47 @@ class _CycleScreenState extends State<CycleScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _cycle;
+    final varietyStatus = c == null ? '' : varietyStatusText(c.varietyStatus);
+    final varietyName = c?.variety ?? 'Chưa chọn';
     return Scaffold(
-      appBar: AppBar(
-          title: Text('Khay ${widget.trayCode}'),
-          backgroundColor: AppColors.paper,
-          surfaceTintColor: Colors.transparent),
-      body: RefreshIndicator(
+      body: SafeArea(
+          child: RefreshIndicator(
         onRefresh: _loadAll,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).maybePop(),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.sporeSoft,
+                  foregroundColor: AppColors.sporeDeep,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.chevron_left, size: 18),
+                label: const Text('Quay lại'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Khay ${widget.trayCode}', style: AppStyles.pageTitle),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 5,
+              children: [
+                if (c != null)
+                  Text(
+                      varietyStatus.isEmpty
+                          ? varietyName
+                          : '$varietyName ($varietyStatus)',
+                      style: AppStyles.supportingText),
+                Text(c == null ? widget.roomName : '· ${widget.roomName}',
+                    style: AppStyles.supportingText),
+              ],
+            ),
+            const SizedBox(height: 16),
             if (c == null && _cycleError != null) ...[
               Notice(
                   'Không tải được thông tin khay. ${describeError(_cycleError!)}',
@@ -257,20 +288,26 @@ class _CycleScreenState extends State<CycleScreen> {
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()))
             else
-              _Progress(
-                  cycle: c,
-                  saving: _savingVariety,
-                  error: _varietyError,
-                  onPickVariety: _pickVariety),
-            const SizedBox(height: 20),
-            _Section(title: 'Phòng ${widget.roomName}', children: [
+              FlowCard(
+                  color: AppColors.sporeSoft,
+                  child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: _Progress(
+                          cycle: c,
+                          saving: _savingVariety,
+                          error: _varietyError,
+                          onPickVariety: _pickVariety))),
+            const SizedBox(height: 16),
+            _Section(title: 'Môi trường phòng', children: [
               LatestReadingBuilder(
                 key: ValueKey('r-${widget.roomId}-$_generation'),
                 roomId: widget.roomId,
                 builder: (context, data, error) => _roomBody(c, data, error),
               ),
             ]),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
+            _Section(title: 'Số đo 24 giờ', children: _chartBody()),
+            const SizedBox(height: 16),
             _Section(title: 'Ảnh khu vực khay', children: [
               ..._cameraBody(),
               OutlinedButton(
@@ -287,14 +324,14 @@ class _CycleScreenState extends State<CycleScreen> {
               ),
             ]),
             if (c != null && c.logs.isNotEmpty) ...[
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               _Section(title: 'Nhật ký tiến độ', children: [
                 for (final l in c.logs.reversed) _LogLine(log: l)
               ]),
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -339,14 +376,32 @@ class _CycleScreenState extends State<CycleScreen> {
       values.add(_metric.point(chart[i]));
     }
     final isTemp = _metric == _Metric.temperature;
-    return MiniChart(
-      key: ValueKey('chart-${_metric.name}'),
-      title: _metric.label,
-      values: values,
-      unit: _metric.unit,
-      color: _metric.color,
-      fractionDigits: isTemp ? 1 : 0,
-      minSpan: isTemp ? 2 : 5,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MiniChart(
+          key: ValueKey('chart-${_metric.name}'),
+          title: _metric.label,
+          values: values,
+          unit: _metric.unit,
+          color: _metric.color,
+          fractionDigits: isTemp ? 1 : 0,
+          minSpan: isTemp ? 2 : 5,
+        ),
+        if (values.any((value) => value != null)) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+                child: Text(formatVietnamTime(chart.first.t.toIso8601String()),
+                    style: AppStyles.supportingText.copyWith(fontSize: 12))),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(formatVietnamTime(chart.last.t.toIso8601String()),
+                    textAlign: TextAlign.end,
+                    style: AppStyles.supportingText.copyWith(fontSize: 12))),
+          ]),
+        ],
+      ],
     );
   }
 
@@ -400,16 +455,17 @@ class _Section extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          ...children
-        ],
-      );
+  Widget build(BuildContext context) => FlowCard(
+      child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppStyles.sectionTitle),
+              const SizedBox(height: 8),
+              ...children
+            ],
+          )));
 }
 
 class _Progress extends StatelessWidget {
@@ -438,11 +494,6 @@ class _Progress extends StatelessWidget {
         const SizedBox(height: 8),
         StageBar(index: stageIndex(cycle.stage)),
         const SizedBox(height: 12),
-        _Line(
-            'Giống',
-            cycle.variety == null
-                ? 'Chưa chọn'
-                : '${cycle.variety}${varietyStatusText(cycle.varietyStatus).isEmpty ? '' : ' (${varietyStatusText(cycle.varietyStatus)})'}'),
         if (cycle.varietyStatus == 'PENDING')
           const Padding(
               padding: EdgeInsets.only(top: 6),
@@ -508,11 +559,12 @@ class _Line extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(
-              width: 140,
-              child:
-                  Text(label, style: const TextStyle(color: AppColors.mute))),
-          Expanded(child: Text(value)),
+          Expanded(child: Text(label, style: AppStyles.supportingText)),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(value,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(fontWeight: FontWeight.w600))),
         ]),
       );
 }

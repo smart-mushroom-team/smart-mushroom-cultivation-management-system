@@ -66,15 +66,19 @@ class RoomReadingView extends StatelessWidget {
       required this.data,
       required this.error,
       this.now,
-      this.values});
+      this.values,
+      this.onDarkSurface = false});
 
   final LatestReading? data;
   final Object? error;
   final DateTime? now;
   final Widget? values;
+  final bool onDarkSurface;
 
   @override
   Widget build(BuildContext context) {
+    final supportingColor =
+        onDarkSurface ? AppColors.sporeSoft : AppColors.secondaryInk;
     final d = data;
     if (d == null) {
       return Text(
@@ -82,13 +86,13 @@ class RoomReadingView extends StatelessWidget {
               ? 'Đang tải số đo…'
               : 'Chưa lấy được số đo. ${describeError(error!)}',
           key: const Key('reading-state'),
-          style: const TextStyle(color: AppColors.mute, fontSize: 13));
+          style: TextStyle(color: supportingColor, fontSize: 13));
     }
     final r = d.reading;
     if (r == null) {
-      return const Text('Phòng chưa có số đo nào.',
-          key: Key('reading-state'),
-          style: TextStyle(color: AppColors.mute, fontSize: 13));
+      return Text('Phòng chưa có số đo nào.',
+          key: const Key('reading-state'),
+          style: TextStyle(color: supportingColor, fontSize: 13));
     }
     final at = now ?? DateTime.now();
     return Column(
@@ -111,14 +115,16 @@ class RoomReadingView extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 20, fontWeight: FontWeight.w600)),
             ]),
-        const SizedBox(height: 2),
+        const SizedBox(height: 6),
         Text(
           d.deviceOnline
               ? 'Cập nhật ${ago(r.recordedAt, at)}'
               : 'Cảm biến đang mất kết nối · số đo cuối ${ago(r.recordedAt, at)}',
           key: const Key('reading-fresh'),
           style: TextStyle(
-              color: d.deviceOnline ? AppColors.mute : AppColors.amber,
+              color: d.deviceOnline || onDarkSurface
+                  ? supportingColor
+                  : AppColors.amber,
               fontSize: 13),
         ),
       ],
