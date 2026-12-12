@@ -26,8 +26,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  static const _trays = 0;
-  static const _rent = 1;
+  static const _rent = 0;
+  static const _trays = 1;
   static const _notes = 2;
 
   int _index = _trays;
@@ -35,14 +35,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final List<StreamSubscription<PushMessage>> _subs = [];
 
   static const _labels = [
-    'Khay của tôi',
     'Thuê khay',
+    'Khay của tôi',
     'Thông báo',
     'Tài khoản'
   ];
   static const _icons = [
-    Icons.grid_view_outlined,
     Icons.add_circle_outline,
+    Icons.grid_view_outlined,
     Icons.notifications_none,
     Icons.person_outline
   ];
@@ -139,33 +139,41 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final showsTitleInBody = _index == _rent || _index == _trays;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_labels[_index]),
-        backgroundColor: AppColors.paper,
-        surfaceTintColor: Colors.transparent,
-      ),
-      body: IndexedStack(
-        index: _index,
-        children: [
-          TraysTab(
-              active: _index == _trays,
-              onGoRent: () => setState(() => _index = _rent)),
-          RentTab(
-              active: _index == _rent,
-              onGoToTrays: () => setState(() => _index = _trays)),
-          NotificationsTab(
-              controller: _notifications,
-              active: _index == _notes,
-              onOpen: _openNotification),
-          AccountTab(registrar: widget.registrar),
-        ],
-      ),
+      appBar: showsTitleInBody
+          ? null
+          : AppBar(
+              title: Text(_labels[_index]),
+              backgroundColor: AppColors.paper,
+              surfaceTintColor: Colors.transparent,
+            ),
+      body: SafeArea(
+          top: showsTitleInBody,
+          bottom: false,
+          child: IndexedStack(
+            index: _index,
+            children: [
+              RentTab(
+                  active: _index == _rent,
+                  onGoToTrays: () => setState(() => _index = _trays)),
+              TraysTab(
+                  active: _index == _trays,
+                  onGoRent: () => setState(() => _index = _rent)),
+              NotificationsTab(
+                  controller: _notifications,
+                  active: _index == _notes,
+                  onOpen: _openNotification),
+              AccountTab(registrar: widget.registrar),
+            ],
+          )),
       bottomNavigationBar: ListenableBuilder(
         listenable: _notifications,
         builder: (context, _) {
           final unread = _notifications.unread;
           return NavigationBar(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
             selectedIndex: _index,
             onDestinationSelected: (i) => setState(() => _index = i),
             destinations: [

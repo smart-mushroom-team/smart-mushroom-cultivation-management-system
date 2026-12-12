@@ -45,17 +45,25 @@ class MiniChart extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(title,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text('${f(lo)} – ${f(hi)} $unit',
-                    style:
-                        const TextStyle(color: AppColors.mute, fontSize: 13)),
+                Expanded(
+                    child: Text(title,
+                        style: const TextStyle(fontWeight: FontWeight.w600))),
+                const SizedBox(width: 8),
+                Flexible(
+                    child: Text('${f(lo)} – ${f(hi)} $unit',
+                        textAlign: TextAlign.end,
+                        style:
+                            AppStyles.supportingText.copyWith(fontSize: 13))),
               ],
             ),
             const SizedBox(height: 6),
-            SizedBox(
+            Container(
                 height: 90,
                 width: double.infinity,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(10)),
                 child: CustomPaint(
                     painter: _LinePainter(values, lo, hi, color, minSpan))),
           ],

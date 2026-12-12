@@ -9,12 +9,28 @@ class AppColors {
   static const spore = Color(0xFF6D8B45);
   static const sporeDeep = Color(0xFF49652D);
   static const sporeSoft = Color(0xFFEAF0DE);
+  static const sporeShade = Color(0xFF3A5026);
+  static const secondaryInk = Color(0xFF59665D);
   static const moss = Color(0xFF3D7651);
   static const mossSoft = Color(0xFFE3F1E7);
   static const amber = Color(0xFF8A5A00);
   static const amberSoft = Color(0xFFFFF1D1);
   static const brick = Color(0xFF9B3D32);
   static const brickSoft = Color(0xFFF9E5E1);
+}
+
+class AppStyles {
+  static const pageTitle = TextStyle(
+    fontSize: 30,
+    fontWeight: FontWeight.w700,
+    color: AppColors.ink,
+  );
+  static const sectionTitle = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    color: AppColors.ink,
+  );
+  static const supportingText = TextStyle(color: AppColors.secondaryInk);
 }
 
 ThemeData buildTheme() {

@@ -107,6 +107,101 @@ Map<String, dynamic> freshLatest({double t = 22, double h = 90}) => {
     };
 
 void main() {
+  testWidgets('thuê một khay rồi mở chi tiết từ Khay của tôi', (tester) async {
+    var rented = false;
+    final tray = cycleJson(code: 'A01-08', stage: 'SEEDING');
+    await open(tester, (request) async {
+      switch (request.url.path) {
+        case '/api/core/rental-availability':
+          return jsonResponse([
+            {
+              'id': 'room1',
+              'name': 'Phòng Ủ 1',
+              'empty': 31,
+              'rented': rented ? 1 : 0,
+              'available': rented ? 0 : 1,
+              'other': 0,
+              'trays': [
+                {
+                  'id': 't-c1',
+                  'code': 'A01-08',
+                  'row': 1,
+                  'shelf': 1,
+                  'slot': 1,
+                  'status': rented ? 'RENTED' : 'AVAILABLE',
+                },
+              ],
+            },
+          ]);
+        case '/api/core/packages':
+          return jsonResponse({
+            'availableTrays': 1,
+            'packages': [
+              {
+                'id': 'p30',
+                'name': 'Gói 30 ngày',
+                'duration_days': 30,
+                'price_per_tray': 90000,
+                'scope': 'VARIETY',
+                'variety_ids': ['v1'],
+              },
+            ],
+          });
+        case '/api/core/rentals':
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {
+            'packageId': 'p30',
+            'roomId': 'room1',
+            'trayIds': ['t-c1'],
+            'varietyId': 'v1',
+          });
+          rented = true;
+          return jsonResponse({
+            'id': 'r1',
+            'startDate': '2026-10-20',
+            'endDate': '2026-11-19',
+            'totalAmount': 90000,
+            'trayIds': ['t-c1'],
+          });
+      }
+      return base(request, trays: rented ? [tray] : [], cycle: tray);
+    });
+    tester.view.physicalSize = const Size(780, 1700);
+    await tester.pumpAndSettle();
+
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Thuê khay'));
+    await tap(find.text('Xem sơ đồ phòng'));
+    final next = find.widgetWithText(FilledButton, 'Tiếp tục');
+    expect(tester.widget<FilledButton>(next).onPressed, isNull);
+    await tap(find.byTooltip('A01-08'));
+    await tap(next);
+    await tap(find.widgetWithText(ListTile, 'Chọn giống nấm'));
+    await tap(find.text('Nấm bào ngư'));
+    await tap(next);
+    await tap(find.widgetWithText(RadioListTile<String>, 'Gói 30 ngày'));
+    await tap(next);
+    await tap(find.widgetWithText(FilledButton, 'Thanh toán mô phỏng'));
+    expect(find.text('Thuê khay thành công'), findsOneWidget);
+    await tap(find.text('Xem khay của tôi'));
+    expect(find.text('27,5 °C'), findsOneWidget);
+    await tap(find.byKey(const Key('tray-c1')));
+    expect(find.text('Khay A01-08'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('chart-temperature')), 100,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.byKey(const Key('chart-temperature')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Quay lại'), -150,
+        scrollable: find.byType(Scrollable).last);
+    await tap(find.text('Quay lại'));
+    expect(find.byKey(const Key('tray-c1')), findsOneWidget);
+  });
+
   test('phân trang: số trang, cắt trang, trang ngoài phạm vi được kéo về', () {
     expect(pageCountOf(0, 3), 1);
     expect(pageCountOf(3, 3), 1);
@@ -278,6 +373,7 @@ void main() {
     expect(find.byKey(const Key('pager-total')), findsOneWidget);
     expect(find.text('/ 3'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('pager-next')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pager-next')));
     await tester.pumpAndSettle();
     expect(find.text('Khay A-04'), findsOneWidget);

@@ -146,7 +146,7 @@ void main() {
         isTrue);
     expect(find.text('Khay A-01'), findsWidgets); // tiêu đề màn chi tiết khay
     expect(find.byKey(const Key('cycle-stage')), findsOneWidget);
-    expect(find.text('Phòng Phòng Ủ 1'), findsOneWidget);
+    expect(find.text('· Phòng Ủ 1'), findsOneWidget);
   });
 
   testWidgets('bấm thông báo đơn thuê thì về tab Khay của tôi', (tester) async {
